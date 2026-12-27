@@ -1,0 +1,1611 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PhishGuard AI – ML-Based Phishing URL Detector</title>
+  <meta name="description"
+    content="PhishGuard AI uses a Random Forest machine-learning model to instantly detect phishing and fraudulent URLs with detailed feature analysis." />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* ════════════════════════════════════════════════════
+       DESIGN TOKENS
+    ════════════════════════════════════════════════════ */
+    :root {
+      --bg-base: hsl(222, 28%, 7%);
+      --bg-surface: hsl(222, 24%, 11%);
+      --bg-elevated: hsl(222, 22%, 15%);
+      --bg-glass: hsla(222, 22%, 18%, 0.55);
+
+      --accent-blue: hsl(210, 100%, 60%);
+      --accent-violet: hsl(258, 90%, 66%);
+      --accent-cyan: hsl(185, 100%, 55%);
+
+      --danger: hsl(0, 80%, 60%);
+      --danger-glow: hsla(0, 80%, 60%, 0.25);
+      --safe: hsl(142, 70%, 50%);
+      --safe-glow: hsla(142, 70%, 50%, 0.25);
+      --warn: hsl(38, 95%, 58%);
+
+      --text-primary: hsl(220, 20%, 95%);
+      --text-secondary: hsl(220, 15%, 65%);
+      --text-muted: hsl(220, 12%, 45%);
+
+      --border: hsla(220, 20%, 40%, 0.2);
+      --border-bright: hsla(210, 80%, 70%, 0.25);
+
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 22px;
+      --radius-xl: 32px;
+
+      --shadow-card: 0 8px 32px hsla(0, 0%, 0%, .35);
+      --shadow-glow-b: 0 0 40px hsla(210, 100%, 60%, .15);
+    }
+
+    /* ════════════════════════════════════════════════════
+       RESET & BASE
+    ════════════════════════════════════════════════════ */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: "Inter", system-ui, sans-serif;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Animated mesh background ─────────────────────── */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 20% 10%, hsla(258, 90%, 55%, .12) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 80%, hsla(210, 100%, 55%, .10) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 40% at 50% 50%, hsla(185, 100%, 45%, .06) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* Floating orbs */
+    .orb {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: .18;
+      pointer-events: none;
+      z-index: 0;
+      animation: drift 14s ease-in-out infinite alternate;
+    }
+
+    .orb-1 {
+      width: 480px;
+      height: 480px;
+      background: var(--accent-violet);
+      top: -120px;
+      left: -80px;
+      animation-duration: 18s;
+    }
+
+    .orb-2 {
+      width: 380px;
+      height: 380px;
+      background: var(--accent-blue);
+      bottom: -80px;
+      right: -60px;
+      animation-duration: 14s;
+      animation-delay: -7s;
+    }
+
+    .orb-3 {
+      width: 300px;
+      height: 300px;
+      background: var(--accent-cyan);
+      top: 40%;
+      left: 60%;
+      animation-duration: 22s;
+      animation-delay: -4s;
+    }
+
+    @keyframes drift {
+      from {
+        transform: translate(0, 0) scale(1);
+      }
+
+      to {
+        transform: translate(40px, 30px) scale(1.08);
+      }
+    }
+
+    /* ════════════════════════════════════════════════════
+       LAYOUT
+    ════════════════════════════════════════════════════ */
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px 80px;
+    }
+
+    /* ════════════════════════════════════════════════════
+       HEADER / HERO
+    ════════════════════════════════════════════════════ */
+    header {
+      padding: 56px 0 48px;
+      text-align: center;
+    }
+
+    .logo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-bright);
+      border-radius: 50px;
+      padding: 8px 20px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent-cyan);
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      backdrop-filter: blur(12px);
+      margin-bottom: 28px;
+    }
+
+    .logo-badge .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 8px var(--accent-cyan);
+      animation: blink 1.8s ease-in-out infinite;
+    }
+
+    @keyframes blink {
+
+      0%,
+      100% {
+        opacity: 1
+      }
+
+      50% {
+        opacity: .3
+      }
+    }
+
+    h1 {
+      font-size: clamp(2.2rem, 5vw, 3.8rem);
+      font-weight: 900;
+      letter-spacing: -.03em;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #fff 30%, var(--accent-cyan) 60%, var(--accent-violet) 90%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 18px;
+    }
+
+    .hero-sub {
+      color: var(--text-secondary);
+      font-size: 1.1rem;
+      max-width: 620px;
+      margin: 0 auto 40px;
+      line-height: 1.7;
+    }
+
+    /* ════════════════════════════════════════════════════
+       STAT PILLS
+    ════════════════════════════════════════════════════ */
+    .stat-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 48px;
+    }
+
+    .stat-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-glass);
+      border: 1px solid var(--border);
+      border-radius: 50px;
+      padding: 8px 18px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      backdrop-filter: blur(10px);
+    }
+
+    .stat-pill strong {
+      color: var(--text-primary);
+      font-weight: 700;
+    }
+
+    .stat-pill .icon {
+      font-size: 15px;
+    }
+
+    /* ════════════════════════════════════════════════════
+       URL INPUT CARD
+    ════════════════════════════════════════════════════ */
+    .scan-card {
+      background: var(--bg-glass);
+      border: 1px solid var(--border-bright);
+      border-radius: var(--radius-xl);
+      padding: 36px 40px;
+      backdrop-filter: blur(20px);
+      box-shadow: var(--shadow-card), var(--shadow-glow-b);
+      margin-bottom: 36px;
+      transition: border-color .3s;
+    }
+
+    .scan-card:focus-within {
+      border-color: hsla(210, 100%, 65%, .5);
+    }
+
+    .scan-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      display: block;
+    }
+
+    .url-row {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .url-input {
+      flex: 1;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      color: var(--text-primary);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 15px;
+      padding: 16px 20px;
+      outline: none;
+      transition: border-color .25s, box-shadow .25s;
+    }
+
+    .url-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .url-input:focus {
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 3px hsla(210, 100%, 60%, .15);
+    }
+
+    .btn-scan {
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-violet));
+      border: none;
+      border-radius: var(--radius-md);
+      color: #fff;
+      cursor: pointer;
+      font-family: "Inter", sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: .02em;
+      padding: 16px 32px;
+      transition: transform .2s, box-shadow .2s, opacity .2s;
+      white-space: nowrap;
+      box-shadow: 0 4px 20px hsla(210, 100%, 60%, .3);
+    }
+
+    .btn-scan:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 30px hsla(210, 100%, 60%, .45);
+    }
+
+    .btn-scan:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn-scan:disabled {
+      opacity: .6;
+      cursor: not-allowed;
+    }
+
+    /* Quick test URLs */
+    .quick-tests {
+      margin-top: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .quick-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .chip {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 50px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      padding: 5px 14px;
+      transition: background .2s, border-color .2s, color .2s;
+    }
+
+    .chip:hover {
+      background: var(--bg-glass);
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+    }
+
+    .chip.phish {
+      color: var(--danger);
+      border-color: hsla(0, 80%, 60%, .3);
+    }
+
+    .chip.safe {
+      color: var(--safe);
+      border-color: hsla(142, 70%, 50%, .3);
+    }
+
+    /* ════════════════════════════════════════════════════
+       LOADER
+    ════════════════════════════════════════════════════ */
+    .loader-wrap {
+      display: none;
+      text-align: center;
+      padding: 48px 0;
+    }
+
+    .loader-wrap.active {
+      display: block;
+    }
+
+    .spinner {
+      width: 56px;
+      height: 56px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent-blue);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+      margin: 0 auto 20px;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .loader-text {
+      color: var(--text-secondary);
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    /* ════════════════════════════════════════════════════
+       RESULT CARD
+    ════════════════════════════════════════════════════ */
+    .result-card {
+      display: none;
+      background: var(--bg-glass);
+      border-radius: var(--radius-xl);
+      backdrop-filter: blur(20px);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      margin-bottom: 36px;
+      animation: slideUp .4s cubic-bezier(.22, .68, 0, 1.2);
+    }
+
+    .result-card.active {
+      display: block;
+    }
+
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(24px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .result-header {
+      padding: 28px 36px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .result-header.phishing {
+      background: linear-gradient(135deg, hsla(0, 80%, 40%, .25), hsla(0, 80%, 20%, .1));
+      border-left: 4px solid var(--danger);
+    }
+
+    .result-header.legitimate {
+      background: linear-gradient(135deg, hsla(142, 70%, 30%, .25), hsla(142, 70%, 15%, .1));
+      border-left: 4px solid var(--safe);
+    }
+
+    .verdict-icon {
+      font-size: 3rem;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .verdict-info {
+      flex: 1;
+    }
+
+    .verdict-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .verdict-text {
+      font-size: 2rem;
+      font-weight: 900;
+      letter-spacing: -.02em;
+      line-height: 1;
+    }
+
+    .verdict-text.phishing {
+      color: var(--danger);
+    }
+
+    .verdict-text.legitimate {
+      color: var(--safe);
+    }
+
+    .verdict-url {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 6px;
+      word-break: break-all;
+    }
+
+    /* Score gauges */
+    .score-row {
+      padding: 24px 36px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .score-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+    }
+
+    .score-box .label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: 10px;
+    }
+
+    .score-box .value {
+      font-size: 2rem;
+      font-weight: 800;
+    }
+
+    .score-box .bar-track {
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      margin-top: 10px;
+      overflow: hidden;
+    }
+
+    .score-box .bar-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 1s cubic-bezier(.22, .68, 0, 1.2);
+    }
+
+    /* Feature analysis table */
+    .features-section {
+      padding: 24px 36px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .feat-item {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      transition: border-color .2s;
+    }
+
+    .feat-item:hover {
+      border-color: var(--accent-blue);
+    }
+
+    .feat-item .fname {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: "JetBrains Mono", monospace;
+      margin-bottom: 4px;
+    }
+
+    .feat-item .fval {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .feat-item .fimp {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .feat-item.high-imp {
+      border-color: hsla(258, 90%, 66%, .4);
+    }
+
+    /* Charts section */
+    .charts-row {
+      padding: 24px 36px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      border-top: 1px solid var(--border);
+    }
+
+    .chart-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+    }
+
+    .chart-box h3 {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: 16px;
+    }
+
+    .chart-box canvas {
+      max-height: 240px;
+    }
+
+    /* ════════════════════════════════════════════════════
+       DASHBOARD STATS
+    ════════════════════════════════════════════════════ */
+    .dashboard {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 36px;
+    }
+
+    .dash-card {
+      background: var(--bg-glass);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px 28px;
+      backdrop-filter: blur(14px);
+      box-shadow: var(--shadow-card);
+      transition: transform .2s, border-color .2s;
+    }
+
+    .dash-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--border-bright);
+    }
+
+    .dash-card .d-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .dash-card .d-value {
+      font-size: 2.4rem;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .dash-card .d-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .d-blue {
+      color: var(--accent-blue);
+    }
+
+    .d-danger {
+      color: var(--danger);
+    }
+
+    .d-safe {
+      color: var(--safe);
+    }
+
+    .d-violet {
+      color: var(--accent-violet);
+    }
+
+    /* ════════════════════════════════════════════════════
+       HISTORY TABLE
+    ════════════════════════════════════════════════════ */
+    .history-card {
+      background: var(--bg-glass);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      backdrop-filter: blur(20px);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      margin-bottom: 36px;
+    }
+
+    .history-header {
+      padding: 22px 28px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .history-header h2 {
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .btn-refresh {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 18px;
+      transition: background .2s, color .2s;
+    }
+
+    .btn-refresh:hover {
+      background: var(--bg-glass);
+      color: var(--text-primary);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    thead th {
+      padding: 12px 16px;
+      text-align: left;
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody tr {
+      border-bottom: 1px solid var(--border);
+      transition: background .15s;
+    }
+
+    tbody tr:hover {
+      background: hsla(220, 20%, 100%, .03);
+    }
+
+    tbody tr:last-child {
+      border-bottom: none;
+    }
+
+    td {
+      padding: 13px 16px;
+      color: var(--text-secondary);
+      vertical-align: middle;
+    }
+
+    td.url-cell {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      color: var(--text-primary);
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border-radius: 50px;
+      padding: 4px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    .badge.phishing {
+      background: var(--danger-glow);
+      color: var(--danger);
+    }
+
+    .badge.legitimate {
+      background: var(--safe-glow);
+      color: var(--safe);
+    }
+
+    .risk-bar-cell {
+      min-width: 100px;
+    }
+
+    .mini-bar {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .mini-fill {
+      height: 100%;
+      border-radius: 2px;
+    }
+
+    .btn-del {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-muted);
+      font-size: 14px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      transition: background .2s, color .2s;
+    }
+
+    .btn-del:hover {
+      background: var(--danger-glow);
+      color: var(--danger);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .empty-state .big-icon {
+      font-size: 3rem;
+      margin-bottom: 12px;
+    }
+
+    /* ════════════════════════════════════════════════════
+       MODEL INFO SECTION
+    ════════════════════════════════════════════════════ */
+    .model-info-card {
+      background: var(--bg-glass);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      backdrop-filter: blur(20px);
+      box-shadow: var(--shadow-card);
+      padding: 32px 36px;
+      margin-bottom: 36px;
+    }
+
+    .model-info-card h2 {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 22px;
+    }
+
+    .model-metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .metric-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      text-align: center;
+    }
+
+    .metric-box .m-val {
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: var(--accent-cyan);
+    }
+
+    .metric-box .m-lbl {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-top: 4px;
+    }
+
+    .importance-chart {
+      max-width: 100%;
+    }
+
+    .imp-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+
+    .imp-name {
+      color: var(--text-secondary);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      min-width: 200px;
+    }
+
+    .imp-track {
+      flex: 1;
+      height: 8px;
+      background: var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .imp-fill {
+      height: 100%;
+      border-radius: 4px;
+      background: linear-gradient(90deg, var(--accent-blue), var(--accent-violet));
+      transition: width 1.2s ease;
+    }
+
+    .imp-pct {
+      color: var(--text-muted);
+      min-width: 40px;
+      text-align: right;
+    }
+
+    /* ════════════════════════════════════════════════════
+       ERROR / TOAST
+    ════════════════════════════════════════════════════ */
+    .toast {
+      position: fixed;
+      bottom: 28px;
+      right: 28px;
+      z-index: 999;
+      background: var(--danger);
+      color: #fff;
+      padding: 14px 24px;
+      border-radius: var(--radius-md);
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: 0 8px 30px var(--danger-glow);
+      transform: translateY(80px);
+      opacity: 0;
+      transition: transform .35s, opacity .35s;
+      max-width: 360px;
+    }
+
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* ════════════════════════════════════════════════════
+       MODEL NOT READY BANNER
+    ════════════════════════════════════════════════════ */
+    .not-ready-banner {
+      background: linear-gradient(135deg, hsla(38, 95%, 40%, .2), hsla(38, 95%, 30%, .1));
+      border: 1px solid hsla(38, 95%, 58%, .35);
+      border-radius: var(--radius-md);
+      padding: 16px 22px;
+      margin-bottom: 28px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 14px;
+    }
+
+    .not-ready-banner code {
+      background: var(--bg-elevated);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      color: var(--warn);
+    }
+
+    /* ════════════════════════════════════════════════════
+       RESPONSIVE
+    ════════════════════════════════════════════════════ */
+    @media (max-width: 700px) {
+      .scan-card {
+        padding: 24px 20px;
+      }
+
+      .url-row {
+        flex-direction: column;
+      }
+
+      .result-header {
+        flex-direction: column;
+        text-align: center;
+      }
+
+      .charts-row {
+        grid-template-columns: 1fr;
+      }
+
+      .score-row {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .features-section {
+        padding: 18px 20px;
+      }
+
+      .model-info-card {
+        padding: 22px 20px;
+      }
+    }
+
+    /* ════════════════════════════════════════════════════
+       UTILITY
+    ════════════════════════════════════════════════════ */
+    .hidden {
+      display: none !important;
+    }
+
+    a {
+      color: var(--accent-blue);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    footer {
+      text-align: center;
+      padding: 32px 0 0;
+      color: var(--text-muted);
+      font-size: 12px;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Background orbs -->
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
+  <div class="wrapper">
+
+    <!-- ── HERO ─────────────────────────────────────── -->
+    <header>
+
+      <h1>Machine Learning Using Online Fraud Detection</h1>
+      <p class="hero-sub">
+        Paste any URL to instantly analyse 37 behavioural features and get
+        a real-time phishing prediction powered by a trained Random Forest model.
+      </p>
+
+      <div class="stat-pills" id="statPills">
+        <div class="stat-pill"><span class="icon">🌐</span> <strong id="pillTotal">–</strong> URLs scanned</div>
+        <div class="stat-pill"><span class="icon">🚨</span> <strong id="pillPhish">–</strong> phishing detected</div>
+        <div class="stat-pill"><span class="icon">✅</span> <strong id="pillLegit">–</strong> legitimate confirmed</div>
+        <div class="stat-pill"><span class="icon">🌲</span> 200 trees &nbsp;·&nbsp; 37 features</div>
+      </div>
+    </header>
+
+    <!-- ── MODEL NOT READY BANNER ───────────────────── -->
+    {% if not model_ready %}
+    <div class="not-ready-banner" id="notReadyBanner">
+      <span style="font-size:1.5rem">⚠️</span>
+      <div>
+        <strong>Model not trained yet.</strong>
+        Run <code>python train_model.py</code> in your terminal first,
+        then restart the Flask server. This takes about 30 seconds.
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- ── SCAN CARD ─────────────────────────────────── -->
+    <div class="scan-card">
+      <span class="scan-label">Enter URL to analyse</span>
+      <div class="url-row">
+        <input id="urlInput" class="url-input" type="url" placeholder="https://example.com/path?query=value"
+          autocomplete="off" spellcheck="false" />
+        <button id="btnScan" class="btn-scan" onclick="runScan()">
+          🔍 &nbsp;Analyse URL
+        </button>
+      </div>
+      <div class="quick-tests">
+        <span class="quick-label">Try:</span>
+        <span class="chip safe" onclick="setUrl('https://www.google.com/search?q=python')">google.com</span>
+        <span class="chip safe" onclick="setUrl('https://github.com/scikit-learn/scikit-learn')">github.com</span>
+        <span class="chip safe"
+          onclick="setUrl('https://stackoverflow.com/questions/tagged/python')">stackoverflow.com</span>
+        <span class="chip phish"
+          onclick="setUrl('http://secure-paypal-login.phishing-site.com/verify?session=abc123')">paypal phish</span>
+        <span class="chip phish" onclick="setUrl('http://192.168.1.1/login?redirect=paypal.com&token=xyz')">IP
+          phish</span>
+        <span class="chip phish" onclick="setUrl('http://bit.ly/3xR2qT?ref=amazon&action=verify-account')">shortened
+          phish</span>
+      </div>
+    </div>
+
+    <!-- ── LOADER ─────────────────────────────────────── -->
+    <div class="loader-wrap" id="loaderWrap">
+      <div class="spinner"></div>
+      <p class="loader-text">Extracting features &amp; running Random Forest…</p>
+    </div>
+
+    <!-- ── RESULT CARD ───────────────────────────────── -->
+    <div class="result-card" id="resultCard">
+
+      <div class="result-header" id="resultHeader">
+        <div class="verdict-icon" id="verdictIcon"></div>
+        <div class="verdict-info">
+          <div class="verdict-label">Prediction</div>
+          <div class="verdict-text" id="verdictText"></div>
+          <div class="verdict-url" id="verdictUrl"></div>
+        </div>
+      </div>
+
+      <!-- Score boxes -->
+      <div class="score-row">
+        <div class="score-box">
+          <div class="label">Confidence</div>
+          <div class="value" id="confValue">–</div>
+          <div class="bar-track">
+            <div class="bar-fill" id="confBar"></div>
+          </div>
+        </div>
+        <div class="score-box">
+          <div class="label">Risk Score</div>
+          <div class="value" id="riskValue">–</div>
+          <div class="bar-track">
+            <div class="bar-fill" id="riskBar"></div>
+          </div>
+        </div>
+        <div class="score-box">
+          <div class="label">URL Length</div>
+          <div class="value" id="urlLenValue">–</div>
+          <div class="bar-track">
+            <div class="bar-fill" id="urlLenBar" style="background:var(--accent-cyan)"></div>
+          </div>
+        </div>
+        <div class="score-box">
+          <div class="label">Subdomains</div>
+          <div class="value" id="subdomainValue">–</div>
+          <div class="bar-track">
+            <div class="bar-fill" id="subdomainBar" style="background:var(--accent-violet)"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="charts-row">
+        <div class="chart-box">
+          <h3>Feature Radar (top 8)</h3>
+          <canvas id="radarChart"></canvas>
+        </div>
+        <div class="chart-box">
+          <h3>Top Feature Importances</h3>
+          <canvas id="impChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Feature grid -->
+      <div class="features-section">
+        <div class="section-title">Extracted Features (37)</div>
+        <div class="feat-grid" id="featGrid"></div>
+      </div>
+
+    </div><!-- /result-card -->
+
+    <!-- ── DASHBOARD ──────────────────────────────────── -->
+    <div class="dashboard">
+      <div class="dash-card">
+        <div class="d-label">Total Scans</div>
+        <div class="d-value d-blue" id="dashTotal">–</div>
+        <div class="d-sub">all time</div>
+      </div>
+      <div class="dash-card">
+        <div class="d-label">Phishing Detected</div>
+        <div class="d-value d-danger" id="dashPhish">–</div>
+        <div class="d-sub" id="dashPhishPct">–% of total</div>
+      </div>
+      <div class="dash-card">
+        <div class="d-label">Legitimate URLs</div>
+        <div class="d-value d-safe" id="dashLegit">–</div>
+        <div class="d-sub" id="dashLegitPct">–% of total</div>
+      </div>
+      <div class="dash-card">
+        <div class="d-label">Model Accuracy</div>
+        <div class="d-value d-violet" id="dashAcc">–</div>
+        <div class="d-sub">on test split</div>
+      </div>
+    </div>
+
+    <!-- ── MODEL INFO ─────────────────────────────────── -->
+    <div class="model-info-card" id="modelInfoCard">
+      <h2>🌲 Model Information</h2>
+
+      <div class="model-metrics" id="modelMetrics"></div>
+
+      <div class="section-title" style="margin-bottom:16px">Top Feature Importances</div>
+      <div id="importanceBars"></div>
+    </div>
+
+    <!-- ── HISTORY TABLE ─────────────────────────────── -->
+    <div class="history-card">
+      <div class="history-header">
+        <h2>📋 Scan History</h2>
+        <button class="btn-refresh" onclick="loadHistory()">↻ Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table id="historyTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>URL</th>
+              <th>Verdict</th>
+              <th>Confidence</th>
+              <th>Risk Score</th>
+              <th>Scanned At</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="historyBody">
+            <tr>
+              <td colspan="7">
+                <div class="empty-state">
+                  <div class="big-icon">📭</div>
+                  No scans yet — enter a URL above to get started!
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /wrapper -->
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /* ════════════════════════════════════════════════════════════
+       STATE
+    ════════════════════════════════════════════════════════════ */
+    let radarChartInst = null;
+    let impChartInst = null;
+
+    /* ════════════════════════════════════════════════════════════
+       UTILITIES
+    ════════════════════════════════════════════════════════════ */
+    function showToast(msg, isError = true) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.background = isError ? "var(--danger)" : "var(--safe)";
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 4000);
+    }
+
+    function setUrl(url) {
+      document.getElementById("urlInput").value = url;
+      document.getElementById("urlInput").focus();
+    }
+
+    function riskColor(pct) {
+      if (pct >= 70) return "var(--danger)";
+      if (pct >= 40) return "var(--warn)";
+      return "var(--safe)";
+    }
+
+    function fmtDate(iso) {
+      try {
+        return new Date(iso).toLocaleString();
+      } catch { return iso; }
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       SCAN
+    ════════════════════════════════════════════════════════════ */
+    async function runScan() {
+      const url = document.getElementById("urlInput").value.trim();
+      if (!url) { showToast("Please enter a URL first."); return; }
+
+      // Hide result, show loader
+      document.getElementById("resultCard").classList.remove("active");
+      document.getElementById("loaderWrap").classList.add("active");
+      document.getElementById("btnScan").disabled = true;
+
+      try {
+        const resp = await fetch("/api/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+        });
+        const data = await resp.json();
+
+        if (data.error) { showToast(data.error); return; }
+
+        renderResult(data);
+        loadHistory();
+        loadStats();
+      } catch (err) {
+        showToast("Network error: " + err.message);
+      } finally {
+        document.getElementById("loaderWrap").classList.remove("active");
+        document.getElementById("btnScan").disabled = false;
+      }
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       RENDER RESULT
+    ════════════════════════════════════════════════════════════ */
+    function renderResult(d) {
+      const isPhish = d.prediction === "phishing";
+
+      // Header
+      const header = document.getElementById("resultHeader");
+      header.className = "result-header " + d.prediction;
+      document.getElementById("verdictIcon").textContent = isPhish ? "🚨" : "✅";
+      const vt = document.getElementById("verdictText");
+      vt.textContent = isPhish ? "PHISHING" : "LEGITIMATE";
+      vt.className = "verdict-text " + d.prediction;
+      document.getElementById("verdictUrl").textContent = d.url;
+
+      // Score boxes
+      const confPct = d.confidence;
+      const riskPct = d.risk_score;
+      const urlLen = d.features.url_length;
+      const subs = d.features.num_subdomains;
+
+      document.getElementById("confValue").textContent = confPct.toFixed(1) + "%";
+      document.getElementById("riskValue").textContent = riskPct.toFixed(1) + "%";
+      document.getElementById("urlLenValue").textContent = urlLen;
+      document.getElementById("subdomainValue").textContent = subs;
+
+      const confBar = document.getElementById("confBar");
+      confBar.style.width = confPct + "%";
+      confBar.style.background = riskColor(isPhish ? riskPct : 100 - riskPct);
+
+      const riskBar = document.getElementById("riskBar");
+      riskBar.style.width = riskPct + "%";
+      riskBar.style.background = riskColor(riskPct);
+
+      const ulPct = Math.min(urlLen / 3, 100);
+      document.getElementById("urlLenBar").style.width = ulPct + "%";
+      document.getElementById("subdomainBar").style.width = Math.min(subs * 20, 100) + "%";
+
+      // Feature grid (top 20 by importance)
+      const grid = document.getElementById("featGrid");
+      grid.innerHTML = "";
+      const top = d.feature_analysis.slice(0, 20);
+      top.forEach((f, i) => {
+        const div = document.createElement("div");
+        div.className = "feat-item" + (i < 5 ? " high-imp" : "");
+        div.innerHTML = `
+      <div class="fname">${f.name.replace(/_/g, " ")}</div>
+      <div class="fval">${typeof f.value === "number" && !Number.isInteger(f.value) ? f.value.toFixed(4) : f.value}</div>
+      <div class="fimp">importance: ${(f.importance * 100).toFixed(2)}%</div>
+    `;
+        grid.appendChild(div);
+      });
+
+      // Radar chart
+      renderRadar(d.feature_analysis.slice(0, 8));
+
+      // Importance bar chart
+      renderImpBar(d.feature_analysis.slice(0, 10));
+
+      // Show card
+      document.getElementById("resultCard").classList.add("active");
+      document.getElementById("resultCard").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function renderRadar(features) {
+      const labels = features.map(f => f.name.replace(/_/g, " ").substring(0, 16));
+      const vals = features.map(f => {
+        const n = typeof f.value === "number" ? f.value : 0;
+        const max_v = f.name.includes("length") ? 200 : f.name.includes("entropy") ? 5 : 20;
+        return Math.min((n / max_v) * 100, 100);
+      });
+
+      if (radarChartInst) radarChartInst.destroy();
+      const ctx = document.getElementById("radarChart").getContext("2d");
+      radarChartInst = new Chart(ctx, {
+        type: "radar",
+        data: {
+          labels,
+          datasets: [{
+            label: "Feature values (normalised)",
+            data: vals,
+            backgroundColor: "hsla(210,100%,60%,.15)",
+            borderColor: "hsl(210,100%,65%)",
+            pointBackgroundColor: "hsl(210,100%,65%)",
+            pointRadius: 4,
+            borderWidth: 2,
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            r: {
+              grid: { color: "hsla(220,20%,100%,.06)" },
+              ticks: { display: false },
+              pointLabels: { color: "#8899aa", font: { size: 10 } },
+              beginAtZero: true,
+            }
+          }
+        }
+      });
+    }
+
+    function renderImpBar(features) {
+      const labels = features.map(f => f.name.replace(/_/g, " ").substring(0, 18));
+      const vals = features.map(f => +(f.importance * 100).toFixed(3));
+
+      if (impChartInst) impChartInst.destroy();
+      const ctx = document.getElementById("impChart").getContext("2d");
+      impChartInst = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [{
+            label: "Importance (%)",
+            data: vals,
+            backgroundColor: labels.map((_, i) =>
+              `hsla(${210 + i * 8}, 90%, 65%, 0.8)`
+            ),
+            borderRadius: 6,
+            borderSkipped: false,
+          }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: {
+              grid: { color: "hsla(220,20%,100%,.05)" },
+              ticks: { color: "#8899aa", font: { size: 10 } },
+            },
+            y: {
+              grid: { display: false },
+              ticks: { color: "#aabbcc", font: { size: 10 } },
+            }
+          }
+        }
+      });
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       STATS
+    ════════════════════════════════════════════════════════════ */
+    async function loadStats() {
+      try {
+        const r = await fetch("/api/stats");
+        const d = await r.json();
+        if (d.error) return;
+
+        document.getElementById("pillTotal").textContent = d.total;
+        document.getElementById("pillPhish").textContent = d.phishing_count;
+        document.getElementById("pillLegit").textContent = d.legitimate_count;
+
+        document.getElementById("dashTotal").textContent = d.total;
+        document.getElementById("dashPhish").textContent = d.phishing_count;
+        document.getElementById("dashLegit").textContent = d.legitimate_count;
+        document.getElementById("dashPhishPct").textContent = d.phishing_pct + "% of total";
+        document.getElementById("dashLegitPct").textContent = (100 - d.phishing_pct).toFixed(1) + "% of total";
+      } catch { }
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       MODEL INFO
+    ════════════════════════════════════════════════════════════ */
+    async function loadModelInfo() {
+      try {
+        const r = await fetch("/api/model-info");
+        const d = await r.json();
+        if (d.error) return;
+
+        document.getElementById("dashAcc").textContent = (d.accuracy * 100).toFixed(1) + "%";
+
+        // Metric boxes
+        const mbox = document.getElementById("modelMetrics");
+        const metrics = [
+          { val: (d.accuracy * 100).toFixed(1) + "%", lbl: "Accuracy" },
+          { val: (d.roc_auc * 100).toFixed(1) + "%", lbl: "ROC-AUC" },
+          { val: (d.cv_accuracy_mean * 100).toFixed(1) + "% ±" + (d.cv_accuracy_std * 100).toFixed(1) + "%", lbl: "5-Fold CV" },
+          { val: d.n_estimators, lbl: "Trees" },
+          { val: d.num_features, lbl: "Features" },
+          { val: d.train_samples, lbl: "Train Samples" },
+        ];
+        mbox.innerHTML = metrics.map(m =>
+          `<div class="metric-box"><div class="m-val">${m.val}</div><div class="m-lbl">${m.lbl}</div></div>`
+        ).join("");
+
+        // Importance bars
+        const imp = d.feature_importances;
+        const sorted = Object.entries(imp).sort((a, b) => b[1] - a[1]).slice(0, 15);
+        const maxImp = sorted[0][1];
+        const bars = document.getElementById("importanceBars");
+        bars.innerHTML = sorted.map(([name, val]) => `
+      <div class="imp-bar-row">
+        <div class="imp-name">${name.replace(/_/g, " ")}</div>
+        <div class="imp-track">
+          <div class="imp-fill" style="width:${(val / maxImp * 100).toFixed(1)}%"></div>
+        </div>
+        <div class="imp-pct">${(val * 100).toFixed(2)}%</div>
+      </div>
+    `).join("");
+      } catch { }
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       HISTORY
+    ════════════════════════════════════════════════════════════ */
+    async function loadHistory() {
+      try {
+        const r = await fetch("/api/history?limit=50");
+        const rows = await r.json();
+
+        const tbody = document.getElementById("historyBody");
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="7">
+        <div class="empty-state">
+          <div class="big-icon">📭</div>
+          No scans yet — enter a URL above!
+        </div></td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows.map(row => {
+          const riskColor_ = row.risk_score >= 70 ? "var(--danger)"
+            : row.risk_score >= 40 ? "var(--warn)"
+              : "var(--safe)";
+          return `
+        <tr id="row-${row.id}">
+          <td>${row.id}</td>
+          <td class="url-cell" title="${row.url}">${row.url}</td>
+          <td><span class="badge ${row.prediction}">${row.prediction === "phishing" ? "🚨" : "✅"} ${row.prediction}</span></td>
+          <td>${row.confidence.toFixed(1)}%</td>
+          <td class="risk-bar-cell">
+            ${row.risk_score.toFixed(1)}%
+            <div class="mini-bar"><div class="mini-fill" style="width:${row.risk_score}%;background:${riskColor_}"></div></div>
+          </td>
+          <td>${fmtDate(row.scanned_at)}</td>
+          <td><button class="btn-del" onclick="deleteScan(${row.id})" title="Delete">🗑</button></td>
+        </tr>`;
+        }).join("");
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function deleteScan(id) {
+      await fetch(`/api/history/${id}`, { method: "DELETE" });
+      document.getElementById(`row-${id}`)?.remove();
+      loadStats();
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       KEYBOARD SHORTCUT
+    ════════════════════════════════════════════════════════════ */
+    document.getElementById("urlInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") runScan();
+    });
+
+    /* ════════════════════════════════════════════════════════════
+       INIT
+    ════════════════════════════════════════════════════════════ */
+    loadStats();
+    loadModelInfo();
+    loadHistory();
+  </script>
+
+
+
+</body>
+
+</html>

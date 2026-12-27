@@ -1,0 +1,62 @@
+name: mcaproject
+
+services:
+
+  # ─── Flask / Gunicorn App ────────────────────────────────────────────────
+  web:
+    image: python:3.12-slim
+    container_name: mcaproject_web
+    working_dir: /app
+    volumes:
+      - ./:/app
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements.txt &&
+             gunicorn -b 0.0.0.0:5000 app:app"
+    networks:
+      - mcanet
+    restart: unless-stopped
+
+  # ─── Nginx Reverse Proxy ─────────────────────────────────────────────────
+  nginx:
+    image: nginx:alpine
+    container_name: mcaproject_nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./static:/app/static:ro
+    depends_on:
+      - web
+    networks:
+      - mcanet
+    restart: unless-stopped
+
+  # ─── SQLite (persistent storage) ─────────────────────────────────────────
+  sqlite:
+    image: keinos/sqlite3
+    container_name: mcaproject_sqlite
+    entrypoint: ["tail", "-f", "/dev/null"]
+    volumes:
+      - ./instance:/db
+    networks:
+      - mcanet
+    restart: unless-stopped
+
+  # ─── Jupyter Notebook (model training / exploration) ─────────────────────
+  jupyter:
+    image: quay.io/jupyter/scipy-notebook
+    container_name: mcaproject_jupyter
+    ports:
+      - "8888:8888"
+    environment:
+      JUPYTER_TOKEN: mca123
+    volumes:
+      - ./:/home/jovyan/work
+    networks:
+      - mcanet
+    restart: unless-stopped
+
+# ─── Shared Network ──────────────────────────────────────────────────────────
+networks:
+  mcanet:
+    driver: bridge

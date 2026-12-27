@@ -1,0 +1,22 @@
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Local SQLite database (auto-created on startup)
+instance/*.db
+instance/*.db-journal
+
+# Environment & logs
+.env
+*.log
+.DS_Store
+Thumbs.db
